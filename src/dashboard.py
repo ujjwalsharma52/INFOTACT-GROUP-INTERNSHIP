@@ -90,6 +90,136 @@ def classify_sensor_status(row):
 
 
 # --------------------------------------------------
+# DATA QUALITY MONITORING
+# --------------------------------------------------
+
+def calculate_data_quality(data):
+
+    quality_df = data.copy()
+
+    sensor_columns = [
+        "temperature_c",
+        "humidity_pct",
+        "vibration_g"
+    ]
+
+    required_columns = [
+        "container_id",
+        "reading_time",
+        "commodity",
+        "temperature_c",
+        "humidity_pct",
+        "vibration_g"
+    ]
+
+    # Count missing values in required columns
+    missing_counts = quality_df[
+        required_columns
+    ].isna().sum()
+
+    missing_total = int(missing_counts.sum())
+
+    # Also consider empty container IDs as missing
+    empty_container_ids = (
+        quality_df["container_id"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .eq("")
+    )
+
+    missing_counts["container_id"] += int(
+        empty_container_ids.sum()
+    )
+
+    missing_total += int(empty_container_ids.sum())
+
+    # Detect duplicate sensor records
+    duplicate_columns = [
+        "container_id",
+        "reading_time",
+        "commodity",
+        "temperature_c",
+        "humidity_pct",
+        "vibration_g"
+    ]
+
+    duplicate_mask = quality_df.duplicated(
+        subset=duplicate_columns,
+        keep=False
+    )
+
+    duplicate_count = int(duplicate_mask.sum())
+
+    # Detect invalid sensor values
+    invalid_temperature = (
+        quality_df["temperature_c"].notna()
+        & ~quality_df["temperature_c"].between(-10, 60)
+    )
+
+    invalid_humidity = (
+        quality_df["humidity_pct"].notna()
+        & ~quality_df["humidity_pct"].between(0, 100)
+    )
+
+    invalid_vibration = (
+        quality_df["vibration_g"].notna()
+        & ~quality_df["vibration_g"].between(0, 10)
+    )
+
+    invalid_container_id = (
+        quality_df["container_id"].notna()
+        & empty_container_ids
+    )
+
+    invalid_mask = (
+        invalid_temperature
+        | invalid_humidity
+        | invalid_vibration
+        | invalid_container_id
+    )
+
+    invalid_count = int(invalid_mask.sum())
+
+    # Identify records with missing required values
+    missing_record_mask = (
+        quality_df[required_columns].isna().any(axis=1)
+        | empty_container_ids
+    )
+
+    # A record is valid only if it is complete,
+    # not duplicated and has valid sensor values
+    valid_mask = (
+        ~missing_record_mask
+        & ~duplicate_mask
+        & ~invalid_mask
+    )
+
+    total_records = len(quality_df)
+    valid_records = int(valid_mask.sum())
+
+    if total_records > 0:
+        quality_score = (
+            valid_records / total_records
+        ) * 100
+    else:
+        quality_score = 0
+
+    return {
+        "total_records": total_records,
+        "missing_total": missing_total,
+        "missing_counts": missing_counts,
+        "duplicate_count": duplicate_count,
+        "invalid_count": invalid_count,
+        "valid_records": valid_records,
+        "quality_score": quality_score,
+        "duplicate_mask": duplicate_mask,
+        "invalid_mask": invalid_mask,
+        "missing_record_mask": missing_record_mask
+    }
+
+
+# --------------------------------------------------
 # SIDEBAR CONTROLS
 # --------------------------------------------------
 
@@ -106,7 +236,6 @@ if st.sidebar.button("🔄 Refresh Data"):
 
 df = load_data()
 
-
 if not df.empty:
 
     # Convert date and time
@@ -117,7 +246,10 @@ if not df.empty:
 
     # Preserve original database status
     df["database_status"] = (
-        df["status"].fillna("UNKNOWN").str.upper()
+        df["status"]
+        .fillna("UNKNOWN")
+        .astype(str)
+        .str.upper()
     )
 
     # Convert sensor columns into numeric values
@@ -132,6 +264,12 @@ if not df.empty:
             df[column],
             errors="coerce"
         )
+
+    # --------------------------------------------------
+    # CALCULATE DATA QUALITY BEFORE FILTERING
+    # --------------------------------------------------
+
+    quality_report = calculate_data_quality(df)
 
     # Recalculate dashboard status
     df["status"] = df.apply(
@@ -162,7 +300,6 @@ if not df.empty:
     valid_dates = df["reading_time"].dropna()
 
     if valid_dates.empty:
-
         st.warning("No valid reading timestamps available.")
         st.stop()
 
@@ -188,7 +325,6 @@ if not df.empty:
             ].copy()
 
     if df.empty:
-
         st.warning(
             "No sensor readings found for the selected date range."
         )
@@ -347,7 +483,6 @@ if not df.empty:
     # --------------------------------------------------
 
     if filtered_df.empty:
-
         st.warning(
             "No sensor readings found for the selected filters."
         )
@@ -442,10 +577,118 @@ if not df.empty:
         )
 
     else:
-
         st.success(
             "No anomalies detected in the selected data."
         )
+
+    st.divider()
+
+    # --------------------------------------------------
+    # SENSOR DATA QUALITY MONITORING
+    # --------------------------------------------------
+
+    st.subheader("🛡️ Sensor Data Quality Monitoring")
+
+    st.caption(
+        "Data quality is calculated from all loaded database records, "
+        "before applying dashboard filters."
+    )
+
+    quality_col1, quality_col2, quality_col3, quality_col4 = (
+        st.columns(4)
+    )
+
+    quality_col1.metric(
+        "Total Database Records",
+        quality_report["total_records"]
+    )
+
+    quality_col2.metric(
+        "Valid Records",
+        quality_report["valid_records"]
+    )
+
+    quality_col3.metric(
+        "Duplicate Records",
+        quality_report["duplicate_count"]
+    )
+
+    quality_col4.metric(
+        "Invalid Records",
+        quality_report["invalid_count"]
+    )
+
+    st.markdown("#### Data Quality Score")
+
+    st.progress(
+        quality_report["quality_score"] / 100
+    )
+
+    st.metric(
+        "Overall Data Quality",
+        f"{quality_report['quality_score']:.2f}%"
+    )
+
+    if quality_report["quality_score"] >= 90:
+        st.success("Data quality is good.")
+
+    elif quality_report["quality_score"] >= 70:
+        st.warning("Data quality needs improvement.")
+
+    else:
+        st.error("Poor data quality detected. Please review the records.")
+
+    # Missing values summary
+    st.markdown("#### Missing Values Summary")
+
+    missing_data = (
+        quality_report["missing_counts"]
+        .reset_index()
+    )
+
+    missing_data.columns = [
+        "Column",
+        "Missing Values"
+    ]
+
+    missing_data = missing_data[
+        missing_data["Missing Values"] > 0
+    ]
+
+    if not missing_data.empty:
+
+        st.dataframe(
+            missing_data,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.success("No missing values detected.")
+
+    # Detailed data quality status
+    quality_summary = pd.DataFrame({
+        "Quality Check": [
+            "Missing Values",
+            "Duplicate Records",
+            "Invalid Records",
+            "Valid Records"
+        ],
+        "Count": [
+            quality_report["missing_total"],
+            quality_report["duplicate_count"],
+            quality_report["invalid_count"],
+            quality_report["valid_records"]
+        ]
+    })
+
+    st.markdown("#### Data Quality Summary")
+
+    st.dataframe(
+        quality_summary,
+        use_container_width=True,
+        hide_index=True
+    )
 
     st.divider()
 
