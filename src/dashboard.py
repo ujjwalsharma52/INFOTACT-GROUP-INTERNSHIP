@@ -560,6 +560,71 @@ if not df.empty:
         use_container_width=True,
         hide_index=True
     )
+    # --------------------------------------------------
+    # DETAILED DATA QUALITY ISSUE REPORT
+    # --------------------------------------------------
+
+    st.markdown("#### Detailed Data Quality Issue Report")
+
+    st.caption(
+        "Review individual records containing missing values, "
+        "duplicate entries, or invalid sensor readings."
+    )
+
+    missing_records = df.loc[
+        quality_report["missing_record_mask"]
+    ].copy()
+
+    duplicate_records = df.loc[
+        quality_report["duplicate_mask"]
+    ].copy()
+
+    invalid_records = df.loc[
+        quality_report["invalid_mask"]
+    ].copy()
+
+    missing_tab, duplicate_tab, invalid_tab = st.tabs([
+        "Missing Records",
+        "Duplicate Records",
+        "Invalid Records"
+    ])
+
+    with missing_tab:
+        st.metric("Records with Missing Data", len(missing_records))
+
+        if not missing_records.empty:
+            st.dataframe(
+                missing_records,
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.success("No records with missing data found.")
+
+    with duplicate_tab:
+        st.metric("Duplicate Record Entries", len(duplicate_records))
+
+        if not duplicate_records.empty:
+            st.dataframe(
+                duplicate_records,
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.success("No duplicate records found.")
+
+    with invalid_tab:
+        st.metric("Records with Invalid Readings", len(invalid_records))
+
+        if not invalid_records.empty:
+            st.dataframe(
+                invalid_records,
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.success("No invalid sensor readings found.")
+
 
     st.divider()
 
