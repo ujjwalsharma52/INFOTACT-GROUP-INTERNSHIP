@@ -626,6 +626,7 @@ if not df.empty:
             st.success("No invalid sensor readings found.")
 
 
+
     st.divider()
 
     # --------------------------------------------------
