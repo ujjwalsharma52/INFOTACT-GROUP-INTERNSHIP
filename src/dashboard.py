@@ -509,6 +509,62 @@ if not df.empty:
     else:
         st.error("Poor data quality detected. Please review the records.")
 
+
+    # --------------------------------------------------
+    # DATA QUALITY DISTRIBUTION CHART
+    # --------------------------------------------------
+
+    st.markdown("#### Data Quality Distribution")
+
+    total_records = quality_report["total_records"]
+    valid_records = quality_report["valid_records"]
+    review_records = total_records - valid_records
+
+    if total_records > 0:
+
+        quality_distribution = pd.DataFrame({
+            "Record Type": [
+                "Valid Records",
+                "Requires Review"
+            ],
+            "Count": [
+                valid_records,
+                review_records
+            ]
+        })
+
+        quality_fig = px.pie(
+            quality_distribution,
+            names="Record Type",
+            values="Count",
+            hole=0.55,
+            title="Valid vs Records Requiring Review"
+        )
+
+        quality_fig.update_traces(
+            textinfo="label+percent",
+            hovertemplate=(
+                "%{label}<br>"
+                "Records: %{value}<br>"
+                "Percentage: %{percent}"
+                "<extra></extra>"
+            )
+        )
+
+        quality_fig.update_layout(
+            height=400,
+            legend_title_text="Record Category"
+        )
+
+        st.plotly_chart(
+            quality_fig,
+            use_container_width=True
+        )
+
+    else:
+        st.info("No records available for quality distribution.")
+
+
     # Missing values summary
     st.markdown("#### Missing Values Summary")
 
