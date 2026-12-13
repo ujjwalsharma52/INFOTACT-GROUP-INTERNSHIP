@@ -740,6 +740,47 @@ if not df.empty:
             hide_index=True
         )
 
+    # --------------------------------------------------
+    # CRITICAL AND WARNING SENSOR ALERTS
+    # --------------------------------------------------
+
+    st.markdown("#### Sensor Health Alerts")
+
+    alert_records = filtered_df[
+        filtered_df["status"].isin(["WARNING", "CRITICAL"])
+    ].copy()
+
+    if not alert_records.empty:
+
+        alert_records = alert_records.sort_values(
+            by="reading_time",
+            ascending=False
+        )
+
+        st.warning(
+            f"{len(alert_records)} sensor readings require attention."
+        )
+
+        alert_columns = [
+            "container_id",
+            "reading_time",
+            "commodity",
+            "temperature_c",
+            "humidity_pct",
+            "vibration_g",
+            "status"
+        ]
+
+        st.dataframe(
+            alert_records[alert_columns],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.success("No warning or critical sensor alerts detected.")
+
+
     st.divider()
 
     # --------------------------------------------------
